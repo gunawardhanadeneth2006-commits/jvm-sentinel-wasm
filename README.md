@@ -1,15 +1,15 @@
 # 🛡️ jvm-sentinel-wasm
 
-[![Java](https://shields.io)](https://openjdk.org)
-[![Dependencies](https://shields.io)]()
-[![IETF RFC](https://shields.io)](https://ietf.org)
-[![JMH Benchmarked](https://shields.io)](https://github.com)
-[![License: MIT](https://shields.io)](LICENSE)
-[![ORCID](https://shields.io)](https://orcid.org)
+[[![Java](https://shields.io)](https://img.shields.io/badge/Java-21%2B%20(java.base%20only)-ed8b00?style=for-the-badge&logo=openjdk&logoColor=white)
+[![Dependencies](https://img.shields.io/badge/Dependencies-0%20External%20JARs-10b981?style=for-the-badge)
+[![IETF RFC](https://shields.io)](https://img.shields.io/badge/IETF%20RFC-5869%20%7C%206238-2563eb?style=for-the-badge)
+[![JMH Benchmarked](https://shields.io)](https://img.shields.io/badge/JMH%20Benchmark-Nanosecond%20Latency-8b5cf6?style=for-the-badge)
+[![License: MIT](https://shields.io)](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
+[![ORCID](https://shields.io)](https://img.shields.io/badge/ORCID-0009--0000--3356--0835-a6ce39?style=for-the-badge&logo=orcid&logoColor=white)
 
 **Zero-Dependency Pure Java (`java.base`) JVM Bytecode (`.class`) Security Auditor, IETF RFC 5869/6238 Cryptographic Reference Suite & Nanosecond JMH Microbenchmark Engine.**
 
-Engineered by **[A.G. Deneth Mihiranga](https://vercel.app)** under the **Zero-Server / Zero-Bytes Sovereign Architecture** paradigm (`OutboundUserBytes === 0`).
+Engineered by **[A.G. Deneth Mihiranga](https://deneth-portfolio.vercel.app))** under the **Zero-Server / Zero-Bytes Sovereign Architecture** paradigm (`OutboundUserBytes === 0`).
 
 ---
 
@@ -42,6 +42,6 @@ Benchmarked using **OpenJDK JMH 1.37** (`Mode.AverageTime`, `TimeUnit.NANOSECOND
 ## 📚 Author & Academic Registry
 
 * **Author:** A.G. Deneth Mihiranga
-* **ORCID iD:** [0009-0000-3356-0835](https://orcid.org)
+* **ORCID iD:** [0009-0000-3356-0835](https://orcid.org/0009-0000-5356-0835))
 * **Companion Monograph:** *ZERO BYTES: The Silent Harvest, Recursive Model Collapse, and the Sovereign Off-Grid Future* ([DOI: 10.5281/zenodo.25077715](https://doi.org))
-* **Portfolio & Research Hub:** [deneth-portfolio.vercel.app](https://vercel.app)
+* **Portfolio & Research Hub:** [deneth-portfolio.vercel.app](https://deneth-portfolio.vercel.app))
