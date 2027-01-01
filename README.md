@@ -1,11 +1,11 @@
 # 🛡️ jvm-sentinel-wasm
 
-[[![Java](https://shields.io)](https://img.shields.io/badge/Java-21%2B%20(java.base%20only)-ed8b00?style=for-the-badge&logo=openjdk&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21%2B%20(java.base%20only)-ed8b00?style=for-the-badge&logo=openjdk&logoColor=white)
 [![Dependencies](https://img.shields.io/badge/Dependencies-0%20External%20JARs-10b981?style=for-the-badge)
-[![IETF RFC](https://shields.io)](https://img.shields.io/badge/IETF%20RFC-5869%20%7C%206238-2563eb?style=for-the-badge)
-[![JMH Benchmarked](https://shields.io)](https://img.shields.io/badge/JMH%20Benchmark-Nanosecond%20Latency-8b5cf6?style=for-the-badge)
-[![License: MIT](https://shields.io)](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
-[![ORCID](https://shields.io)](https://img.shields.io/badge/ORCID-0009--0000--3356--0835-a6ce39?style=for-the-badge&logo=orcid&logoColor=white)
+![IETF RFC](https://img.shields.io/badge/IETF%20RFC-5869%20%7C%206238-2563eb?style=for-the-badge)
+![JMH Benchmarked](https://img.shields.io/badge/JMH%20Benchmark-Nanosecond%20Latency-8b5cf6?style=for-the-badge)
+![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
+![ORCID](https://img.shields.io/badge/ORCID-0009--0000--3356--0835-a6ce39?style=for-the-badge&logo=orcid&logoColor=white)
 
 **Zero-Dependency Pure Java (`java.base`) JVM Bytecode (`.class`) Security Auditor, IETF RFC 5869/6238 Cryptographic Reference Suite & Nanosecond JMH Microbenchmark Engine.**
 
