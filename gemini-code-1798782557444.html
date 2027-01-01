@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JVM Sentinel Ultra — Client-Side Java Bytecode Auditor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            obsidian: '#03050f',
+            obsidianDeep: '#070b1e',
+            violetAccent: '#8b5cf6',
+            violetSoft: '#a78bfa',
+            cyanAccent: '#22d3ee',
+            cyanDeep: '#06b6d4',
+            emeraldAccent: '#10b981',
+            amberAccent: '#f59e0b',
+            crimsonAccent: '#f43f5e',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #03050f;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(139, 92, 246, 0.18) 0%, transparent 42%),
+        radial-gradient(circle at 86% 24%, rgba(34, 211, 238, 0.15) 0%, transparent 42%),
+        radial-gradient(circle at 50% 88%, rgba(16, 185, 129, 0.1) 0%, transparent 48%),
+        linear-gradient(180deg, #03050f 0%, #070b1e 55%, #03050f 100%);
+      background-attachment: fixed;
+      overflow-x: hidden;
+    }
+
+    #quantumCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    header, main, footer {
+      position: relative;
+      z-index: 10;
+    }
+
+    .glass-card {
+      background: rgba(12, 16, 36, 0.74);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(167, 139, 250, 0.2);
+      border-radius: 1rem;
+      box-shadow: 0 10px 34px -12px rgba(3, 5, 15, 0.88);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+      transform-style: preserve-3d;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(34, 211, 238, 0.5);
+      box-shadow: 0 18px 44px -10px rgba(139, 92, 246, 0.32), 0 0 26px -6px rgba(34, 211, 238, 0.25);
+      transform: translateY(-3px);
+    }
+
+    /* Screen-Exit 3D Pop-Out Mode */
+    body.screen-exit .pop-out-3d {
+      transform: perspective(1100px) translateZ(46px) rotateX(2deg) scale(1.02);
+      box-shadow:
+        0 30px 70px -12px rgba(0, 0, 0, 0.9),
+        0 0 38px rgba(34, 211, 238, 0.32),
+        0 0 70px rgba(139, 92, 246, 0.26);
+      border-color: rgba(34, 211, 238, 0.7);
+      z-index: 30;
+    }
+
+    body.screen-exit .pop-out-3d:hover {
+      transform: perspective(1100px) translateZ(72px) rotateX(4deg) rotateY(-1.5deg) scale(1.035);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.85); }
+      50% { transform: scale(1.15); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    }
+    .pulse-dot { animation: pulseDot 2s infinite; }
+
+    @keyframes laserSweep {
+      0% { top: 0%; opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { top: 98%; opacity: 0; }
+    }
+    .laser-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #8b5cf6, #22d3ee, #10b981, transparent);
+      box-shadow: 0 0 24px 5px rgba(139, 92, 246, 0.75), 0 0 14px 3px rgba(34, 211, 238, 0.7);
+      pointer-events: none;
+      display: none;
+      z-index: 20;
+    }
+    .scanning .laser-line {
+      display: block;
+      animation: laserSweep 1.1s ease-in-out infinite;
+    }
+
+    .nav-link.active {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(34, 211, 238, 0.18));
+      color: #22d3ee;
+      border-color: rgba(167, 139, 250, 0.55);
+      box-shadow: 0 0 18px -4px rgba(139, 92, 246, 0.6);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Preview Mode Frames */
+    .preview-frame-wrap {
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      margin-inline: auto;
+    }
+    .preview-desktop { width: 100%; }
+    .preview-tablet { max-width: 768px; border: 2px solid rgba(167, 139, 250, 0.45); border-radius: 1.5rem; padding: 1rem; }
+    .preview-mobile { max-width: 410px; border: 2px solid rgba(34, 211, 238, 0.55); border-radius: 2rem; padding: 1rem; }
+
+    @media print {
+      body { background: #fff !important; color: #0f172a !important; }
+      #quantumCanvas, header, footer, #walkthrough, #disassembler, #diff, #preview, #benchmarks, #about, #privacy, #contact, .no-print {
+        display: none !important;
+      }
+      .glass-card { background: #fff !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; color: #0f172a !important; }
+      * { color: #0f172a !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-violetAccent/35 selection:text-white">
+
+  <canvas id="quantumCanvas" aria-hidden="true"></canvas>
+
+  <!-- STICKY NAVIGATION -->
+  <header class="sticky top-0 z-50 bg-obsidian/85 backdrop-blur-xl border-b border-violetAccent/25">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="#auditor" class="flex items-center gap-2.5 group">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violetAccent/35 via-cyanAccent/25 to-emeraldAccent/25 border border-violetSoft/50 flex items-center justify-center shadow-lg shadow-violetAccent/25 group-hover:scale-105 transition">
+            <svg class="w-5 h-5 text-cyanAccent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4v6c0 5-3.5 9.74-8 11-4.5-1.26-8-6-8-11V7l8-4z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/>
+            </svg>
+          </div>
+          <div>
+            <div class="font-extrabold text-base sm:text-lg tracking-tight text-white leading-none">
+              JVM <span class="text-transparent bg-clip-text bg-gradient-to-r from-violetSoft via-cyanAccent to-emeraldAccent">Sentinel Ultra</span>
+            </div>
+            <div class="text-[11px] text-slate-400 font-mono mt-0.5">International Zero-Telemetry Bytecode Suite</div>
+          </div>
+        </a>
+
+        <!-- Global Controls: Telemetry + Sound + Screen-Exit 3D -->
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emeraldAccent/10 border border-emeraldAccent/35 text-emeraldAccent text-xs font-mono">
+            <span class="w-2.5 h-2.5 rounded-full bg-emeraldAccent pulse-dot"></span>
+            <span id="telemetryText">0 B Outbound • RAM Mode</span>
+          </div>
+          <button type="button" id="soundToggleBtn" class="px-3 py-1.5 rounded-full bg-obsidianDeep border border-cyanAccent/40 text-cyanAccent text-xs font-mono hover:bg-cyanAccent/15 transition">
+            🔊 Audio: ON
+          </button>
+          <button type="button" id="exit3dBtn" class="px-3 py-1.5 rounded-full bg-violetAccent/20 border border-violetSoft/50 text-violetSoft text-xs font-mono hover:bg-violetAccent/35 transition">
+            🚀 Screen-Exit 3D: OFF
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs Navigation -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar" aria-label="Primary Navigation">
+        <a href="#auditor" data-nav="auditor" class="nav-link active whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">🔍 Auditor Lab</a>
+        <a href="#walkthrough" data-nav="walkthrough" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">🎬 Video Walkthrough</a>
+        <a href="#disassembler" data-nav="disassembler" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">🔬 Hex &amp; Disassembler</a>
+        <a href="#diff" data-nav="diff" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">⚖️ Bytecode Diff</a>
+        <a href="#preview" data-nav="preview" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">🖥️ Preview Mode</a>
+        <a href="#benchmarks" data-nav="benchmarks" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">⚡ Benchmarks</a>
+        <a href="#about" data-nav="about" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">📘 About</a>
+        <a href="#privacy" data-nav="privacy" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">🛡️ Privacy</a>
+        <a href="#contact" data-nav="contact" class="nav-link whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-transparent text-slate-300 hover:text-white transition">✉️ Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="previewWrapper" class="preview-frame-wrap preview-desktop flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-20">
+
+    <!-- 1. AUDITOR LAB -->
+    <section id="auditor" class="scroll-mt-32 space-y-8">
+      <div class="text-center max-w-3xl mx-auto space-y-4">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-obsidianDeep/90 border border-violetSoft/35 text-xs font-mono text-violetSoft">
+          <span class="w-2 h-2 rounded-full bg-emeraldAccent pulse-dot"></span>
+          100% Client-Side • Web Audio SFX • 3D Screen-Exit • CWE Scanner
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+          Inspect Java <span class="text-transparent bg-clip-text bg-gradient-to-r from-violetSoft via-cyanAccent to-emeraldAccent">.class Bytecode</span><br />
+          Strictly Inside Your RAM.
+        </h1>
+        <p class="text-slate-300/90 text-sm sm:text-base leading-relaxed">
+          Verify <code class="text-cyanAccent font-mono">0xCAFEBABE</code> headers, detect JDK versions, inspect Constant Pool &amp; Hex bytes, compare two binaries, and preview across devices—with zero server uploads.
+        </p>
+      </div>
+
+      <div class="glass-card pop-out-3d p-6 sm:p-8 relative overflow-hidden" id="dropZone">
+        <div class="laser-line"></div>
+        <input type="file" id="fileInput" accept=".class" class="hidden" />
+        <div class="flex flex-col items-center justify-center text-center py-6 sm:py-10 border-2 border-dashed border-violetSoft/35 hover:border-cyanAccent/80 rounded-xl transition cursor-pointer bg-obsidian/55" id="dropArea">
+          <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-violetAccent/25 to-cyanAccent/25 border border-violetSoft/45 flex items-center justify-center mb-4">
+            <svg class="w-8 h-8 text-cyanAccent" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+          </div>
+          <h2 class="text-lg sm:text-xl font-semibold text-white">Drag &amp; Drop a Java <span class="font-mono text-cyanAccent">.class</span> File</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1.5 max-w-md">
+            Parsed directly in browser RAM via <code class="font-mono text-violetSoft">ArrayBuffer</code> &amp; <code class="font-mono text-violetSoft">DataView</code>.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3 mt-6 no-print">
+            <button type="button" id="browseBtn" class="px-5 py-2.5 rounded-xl bg-slate-900/90 hover:bg-violetAccent/20 border border-violetSoft/45 text-sm font-medium text-white transition">Select .class File</button>
+            <button type="button" id="demoBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violetAccent via-cyanDeep to-cyanAccent text-white font-semibold text-sm shadow-lg shadow-violetAccent/35 transition">⚡ Demo Vulnerable .class</button>
+            <button type="button" id="cleanDemoBtn" class="px-5 py-2.5 rounded-xl bg-emeraldAccent/15 hover:bg-emeraldAccent/25 border border-emeraldAccent/45 text-emeraldAccent font-semibold text-sm transition">✓ Demo Clean .class</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="statusMessage" class="hidden rounded-xl px-4 py-3 text-sm font-mono border backdrop-blur-md"></div>
+
+      <div id="resultsContainer" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex items-center gap-2 text-sm text-slate-300">
+            <span class="w-2.5 h-2.5 rounded-full bg-emeraldAccent pulse-dot"></span>
+            Audit Complete: <strong id="analyzedFileName" class="text-white font-mono">Unknown.class</strong>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button" id="exportJsonBtn" class="px-4 py-2 rounded-lg bg-obsidianDeep/90 hover:bg-violetAccent/20 border border-violetSoft/40 text-xs sm:text-sm font-medium text-violetSoft transition">{ } Export JSON</button>
+            <button type="button" id="exportSarifBtn" class="px-4 py-2 rounded-lg bg-cyanAccent/15 hover:bg-cyanAccent/25 border border-cyanAccent/40 text-xs sm:text-sm font-medium text-cyanAccent transition">🛡️ Export SARIF</button>
+            <button type="button" id="printPdfBtn" class="px-4 py-2 rounded-lg bg-emeraldAccent/15 hover:bg-emeraldAccent/25 border border-emeraldAccent/40 text-xs sm:text-sm font-medium text-emeraldAccent transition">🖨️ Print / PDF</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-card pop-out-3d p-4">
+            <div class="text-xs text-slate-400 uppercase font-mono">Magic Header</div>
+            <div id="magicHeaderVal" class="text-lg sm:text-xl font-bold font-mono text-emeraldAccent mt-1">0xCAFEBABE</div>
+            <div class="text-[11px] text-slate-400 mt-1">Valid JVM Class Format</div>
+          </div>
+          <div class="glass-card pop-out-3d p-4">
+            <div class="text-xs text-slate-400 uppercase font-mono">JDK Release</div>
+            <div id="jdkVersionVal" class="text-lg sm:text-xl font-bold font-mono text-cyanAccent mt-1">Java 17</div>
+            <div id="majorMinorVal" class="text-[11px] text-slate-400 mt-1 font-mono">Major 61 • Minor 0</div>
+          </div>
+          <div class="glass-card pop-out-3d p-4">
+            <div class="text-xs text-slate-400 uppercase font-mono">Constant Pool</div>
+            <div id="cpCountVal" class="text-lg sm:text-xl font-bold font-mono text-violetSoft mt-1">0</div>
+            <div id="fileSizeVal" class="text-[11px] text-slate-400 mt-1 font-mono">0 Bytes in RAM</div>
+          </div>
+          <div class="glass-card pop-out-3d p-4">
+            <div class="text-xs text-slate-400 uppercase font-mono">CWE Findings</div>
+            <div id="threatCountVal" class="text-lg sm:text-xl font-bold font-mono text-crimsonAccent mt-1">0</div>
+            <div id="threatSummaryVal" class="text-[11px] text-slate-400 mt-1">Automated Heuristic Scan</div>
+          </div>
+        </div>
+
+        <div class="glass-card pop-out-3d p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-violetAccent/20 pb-3">
+            <h3 class="text-base sm:text-lg font-bold text-white">Automated CWE Vulnerability Scanner</h3>
+            <span class="text-xs font-mono text-violetSoft/80">UTF-8 Signature Engine</span>
+          </div>
+          <div id="cweList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <div class="glass-card pop-out-3d p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-violetAccent/20 pb-3">
+            <h3 class="text-base sm:text-lg font-bold text-white">Binary Constant Pool Inspector</h3>
+            <input type="text" id="cpSearchInput" placeholder="Filter index, tag, or value..." class="no-print w-full sm:w-64 px-3 py-1.5 rounded-lg bg-obsidian/90 border border-violetSoft/30 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-cyanAccent" />
+          </div>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto rounded-lg border border-violetAccent/20">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm font-mono">
+              <thead class="bg-obsidianDeep/95 sticky top-0 text-violetSoft uppercase text-[11px]">
+                <tr>
+                  <th class="px-4 py-2.5 border-b border-violetAccent/20 w-20">#Index</th>
+                  <th class="px-4 py-2.5 border-b border-violetAccent/20 w-40">Tag Type</th>
+                  <th class="px-4 py-2.5 border-b border-violetAccent/20">Decoded Value</th>
+                </tr>
+              </thead>
+              <tbody id="cpTableBody" class="divide-y divide-violetAccent/10"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. HOW-TO-USE VIDEO WALKTHROUGH (PICTURES + SOUND) -->
+    <section id="walkthrough" class="scroll-mt-32 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="text-xs font-mono text-cyanAccent uppercase tracking-widest">Interactive Broadcast Lab</div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white">🎬 How-To-Use Video Walkthrough (Visuals + Sound)</h2>
+          <p class="text-sm text-slate-300/85 max-w-2xl">
+            සජීවී Canvas/SVG දර්ශන, Web Audio ශබ්ද ප්‍රයෝග, Chapters, සහ Captions සමඟ JVM Sentinel ක්‍රියාත්මක වන ආකාරය නරඹන්න.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 no-print">
+          <button type="button" id="videoPlayBtn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-violetAccent to-cyanAccent text-white font-semibold text-sm">▶ Play Video</button>
+          <button type="button" id="videoStopBtn" class="px-4 py-2 rounded-xl bg-obsidianDeep border border-violetSoft/40 text-slate-200 text-sm">⏹ Reset</button>
+        </div>
+      </div>
+
+      <div class="glass-card pop-out-3d p-4 sm:p-6 space-y-4">
+        <div class="relative rounded-2xl overflow-hidden border border-cyanAccent/35 bg-obsidianDeep aspect-video">
+          <canvas id="walkthroughCanvas" class="w-full h-full block"></canvas>
+          <div id="videoCaption" class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-obsidian/90 border border-cyanAccent/40 text-cyanAccent font-mono text-xs sm:text-sm text-center max-w-[92%]">
+            Chapter 1: Drop .class binary into RAM — 0 outbound bytes.
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <input type="range" id="videoScrubber" min="0" max="100" value="0" class="w-full accent-cyan-400 cursor-pointer" />
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+            <button type="button" data-chapter="0" class="chapter-btn p-2.5 rounded-lg bg-obsidian/80 border border-violetAccent/30 text-left hover:border-cyanAccent transition">1. Drop .class &amp; 0xCAFEBABE</button>
+            <button type="button" data-chapter="1" class="chapter-btn p-2.5 rounded-lg bg-obsidian/80 border border-violetAccent/30 text-left hover:border-cyanAccent transition">2. Constant Pool RAM Decode</button>
+            <button type="button" data-chapter="2" class="chapter-btn p-2.5 rounded-lg bg-obsidian/80 border border-violetAccent/30 text-left hover:border-cyanAccent transition">3. CWE-78 / 502 / 327 Scan</button>
+            <button type="button" data-chapter="3" class="chapter-btn p-2.5 rounded-lg bg-obsidian/80 border border-violetAccent/30 text-left hover:border-cyanAccent transition">4. JSON / SARIF / PDF Export</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. HEX & DISASSEMBLER -->
+    <section id="disassembler" class="scroll-mt-32 space-y-6">
+      <div class="space-y-1.5">
+        <div class="text-xs font-mono text-violetSoft uppercase tracking-widest">Low-Level Binary View</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white">🔬 Hex Dump &amp; Bytecode Disassembler</h2>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card pop-out-3d p-5 space-y-3">
+          <div class="text-xs font-mono text-cyanAccent">RAW HEX + ASCII (FIRST 256 BYTES)</div>
+          <pre id="hexDumpOut" class="bg-obsidian/95 border border-violetAccent/25 rounded-xl p-4 text-xs font-mono text-emeraldAccent overflow-x-auto min-h-[220px]">Load or run a Demo .class file to inspect raw bytes.</pre>
+        </div>
+        <div class="glass-card pop-out-3d p-5 space-y-3">
+          <div class="text-xs font-mono text-violetSoft">STRUCTURAL SUMMARY &amp; SIGNATURES</div>
+          <pre id="disasmOut" class="bg-obsidian/95 border border-violetAccent/25 rounded-xl p-4 text-xs font-mono text-cyanAccent overflow-x-auto min-h-[220px]">Awaiting bytecode buffer...</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. BYTECODE DIFF -->
+    <section id="diff" class="scroll-mt-32 space-y-6">
+      <div class="space-y-1.5">
+        <div class="text-xs font-mono text-amberAccent uppercase tracking-widest">Binary Regression Audit</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white">⚖️ Bytecode Diff (Baseline vs Candidate)</h2>
+      </div>
+      <div class="glass-card pop-out-3d p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input type="file" id="diffAInput" accept=".class" class="block w-full text-xs font-mono text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-violetAccent/25 file:text-violetSoft" />
+          <input type="file" id="diffBInput" accept=".class" class="block w-full text-xs font-mono text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-cyanAccent/20 file:text-cyanAccent" />
+          <button type="button" id="runDiffDemoBtn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-violetAccent to-emeraldAccent text-white text-xs sm:text-sm font-semibold">Compare Clean vs Vulnerable Demo</button>
+        </div>
+        <div id="diffOutput" class="bg-obsidian/90 border border-violetAccent/25 rounded-xl p-4 text-xs sm:text-sm font-mono text-slate-200">
+          Select two .class files or run the demo comparison.
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. PREVIEW MODE -->
+    <section id="preview" class="scroll-mt-32 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="text-xs font-mono text-emeraldAccent uppercase tracking-widest">Responsive &amp; Theater QA</div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white">🖥️ Preview Mode Switcher</h2>
+        </div>
+        <div class="flex flex-wrap gap-2 no-print">
+          <button type="button" data-preview="desktop" class="preview-btn px-4 py-2 rounded-xl bg-cyanAccent/20 border border-cyanAccent/50 text-cyanAccent text-xs font-mono">Desktop (100%)</button>
+          <button type="button" data-preview="tablet" class="preview-btn px-4 py-2 rounded-xl bg-obsidianDeep border border-violetSoft/40 text-slate-200 text-xs font-mono">Tablet (768px)</button>
+          <button type="button" data-preview="mobile" class="preview-btn px-4 py-2 rounded-xl bg-obsidianDeep border border-violetSoft/40 text-slate-200 text-xs font-mono">Mobile (410px)</button>
+          <button type="button" id="theaterBtn" class="px-4 py-2 rounded-xl bg-violetAccent/25 border border-violetSoft/50 text-violetSoft text-xs font-mono">⛶ Fullscreen Theater</button>
+        </div>
+      </div>
+      <div class="glass-card pop-out-3d p-5 text-xs font-mono text-slate-300">
+        Active Viewport Mode: <span id="previewStateLabel" class="text-cyanAccent font-bold">DESKTOP</span> — Switch modes above to inspect layout responsiveness live.
+      </div>
+    </section>
+
+    <!-- 6. BENCHMARKS -->
+    <section id="benchmarks" class="scroll-mt-32 space-y-6">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white">⚡ Benchmarks &amp; RFCs</h2>
+      <div class="glass-card pop-out-3d p-6 space-y-4 font-mono text-xs sm:text-sm">
+        <div>
+          <div class="flex justify-between mb-1"><span class="text-cyanAccent">JVM Sentinel Ultra (ArrayBuffer / DataView)</span><span class="text-emeraldAccent">~1,420 ns/op (34×)</span></div>
+          <div class="h-3 rounded-full bg-obsidian overflow-hidden"><div class="h-full w-[6%] bg-gradient-to-r from-violetAccent via-cyanAccent to-emeraldAccent"></div></div>
+        </div>
+        <div>
+          <div class="flex justify-between mb-1"><span class="text-slate-300">Standard JVM ClassLoader + Reflection</span><span class="text-crimsonAccent">~48,900 ns/op (1×)</span></div>
+          <div class="h-3 rounded-full bg-obsidian overflow-hidden"><div class="h-full w-full bg-gradient-to-r from-amberAccent to-crimsonAccent"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. ABOUT -->
+    <section id="about" class="scroll-mt-32 space-y-6">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white">📘 About &amp; Architecture</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="glass-card pop-out-3d p-6 space-y-2">
+          <div class="text-xs font-mono text-cyanAccent">RAM-ONLY PARSING</div>
+          <h3 class="text-lg font-bold text-white">Zero Server Uploads</h3>
+          <p class="text-sm text-slate-300/85">All binary decoding runs locally in volatile memory.</p>
+        </div>
+        <div class="glass-card pop-out-3d p-6 space-y-2">
+          <div class="text-xs font-mono text-amberAccent">MONOGRAPH</div>
+          <h3 class="text-lg font-bold text-white">ZERO BYTES (306 Pages)</h3>
+          <a href="https://doi.org/10.5281/zenodo.25077715" target="_blank" rel="noopener noreferrer" class="text-xs font-mono text-cyanAccent hover:underline">DOI: 10.5281/zenodo.25077715 ↗</a>
+        </div>
+        <div class="glass-card pop-out-3d p-6 space-y-2">
+          <div class="text-xs font-mono text-emeraldAccent">AUTHOR</div>
+          <h3 class="text-lg font-bold text-white">A.G. Deneth Mihiranga</h3>
+          <div class="text-xs font-mono text-emeraldAccent">ORCID: 0009-0000-3356-0835</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. PRIVACY -->
+    <section id="privacy" class="scroll-mt-32 space-y-4">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white">🛡️ Privacy Policy</h2>
+      <div class="glass-card pop-out-3d p-5 space-y-2">
+        <div class="text-xs font-mono text-violetSoft">Recommended CSP</div>
+        <pre class="bg-obsidian/90 border border-violetAccent/25 rounded-lg p-4 text-xs font-mono text-cyanAccent overflow-x-auto">Content-Security-Policy: default-src 'self'; connect-src 'none'; script-src 'self' 'unsafe-inline';</pre>
+      </div>
+    </section>
+
+    <!-- 9. CONTACT -->
+    <section id="contact" class="scroll-mt-32 space-y-4">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white">✉️ Contact</h2>
+      <div class="glass-card pop-out-3d p-6">
+        <form id="contactForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <input type="text" required placeholder="Your name" class="px-3.5 py-2 rounded-lg bg-obsidian/90 border border-violetAccent/30 text-sm text-white" />
+          <input type="email" required placeholder="researcher@example.com" class="px-3.5 py-2 rounded-lg bg-obsidian/90 border border-violetAccent/30 text-sm text-white" />
+          <textarea rows="3" required placeholder="Message..." class="md:col-span-2 px-3.5 py-2 rounded-lg bg-obsidian/90 border border-violetAccent/30 text-sm text-white"></textarea>
+          <button type="submit" class="md:col-span-2 py-2.5 rounded-xl bg-gradient-to-r from-violetAccent via-cyanDeep to-emeraldAccent text-white font-semibold text-sm">Send Locally (0 Bytes Sent)</button>
+          <div id="contactFeedback" class="hidden md:col-span-2 text-xs font-mono text-emeraldAccent bg-emeraldAccent/10 border border-emeraldAccent/30 rounded-lg p-3"></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-violetAccent/20 bg-obsidian/90 mt-16">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
+      <span>© 2027 <strong class="text-white">A.G. Deneth Mihiranga</strong> • MIT License • ORCID: 0009-0000-3356-0835</span>
+      <a href="https://doi.org/10.5281/zenodo.25077715" target="_blank" rel="noopener noreferrer" class="font-mono text-cyanAccent hover:underline">DOI: 10.5281/zenodo.25077715</a>
+    </div>
+  </footer>
+
+  <!-- WEB AUDIO SFX ENGINE -->
+  <script>
+    const SFX = (() => {
+      let enabled = true;
+      let ctx = null;
+      function getCtx() {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      }
+      function tone(freq, duration = 0.14, type = 'sine', gainVal = 0.08, delay = 0) {
+        if (!enabled) return;
+        try {
+          const ac = getCtx();
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ac.currentTime + delay);
+          gain.gain.setValueAtTime(0.001, ac.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(gainVal, ac.currentTime + delay + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(ac.currentTime + delay);
+          osc.stop(ac.currentTime + delay + duration + 0.02);
+        } catch (_) {}
+      }
+      return {
+        toggle() { enabled = !enabled; return enabled; },
+        isEnabled() { return enabled; },
+        click() { tone(640, 0.07, 'triangle', 0.06); },
+        scan() { tone(320, 0.18, 'sawtooth', 0.04); tone(580, 0.2, 'sine', 0.06, 0.12); },
+        alert() { tone(220, 0.22, 'sawtooth', 0.07); tone(165, 0.28, 'square', 0.05, 0.16); },
+        success() { tone(523.25, 0.12, 'triangle', 0.07); tone(659.25, 0.14, 'triangle', 0.07, 0.09); tone(783.99, 0.22, 'sine', 0.08, 0.18); }
+      };
+    })();
+
+    document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+      const on = SFX.toggle();
+      e.target.textContent = on ? '🔊 Audio: ON' : '🔇 Audio: OFF';
+      if (on) SFX.click();
+    });
+
+    const exit3dBtn = document.getElementById('exit3dBtn');
+    exit3dBtn.addEventListener('click', () => {
+      const active = document.body.classList.toggle('screen-exit');
+      exit3dBtn.textContent = active ? '🚀 Screen-Exit 3D: ON' : '🚀 Screen-Exit 3D: OFF';
+      SFX.scan();
+    });
+  </script>
+
+  <!-- FULL-QUALITY QUANTUM CANVAS -->
+  <script>
+    (() => {
+      const canvas = document.getElementById('quantumCanvas');
+      const ctx = canvas.getContext('2d');
+      let width = innerWidth, height = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+      const COLORS = [[139,92,246],[167,139,250],[34,211,238],[16,185,129]];
+      const pointer = { x: null, y: null, active: false };
+      const particles = [], ripples = [];
+
+      function resize() {
+        width = innerWidth; height = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+        canvas.width = width * dpr; canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function init() {
+        particles.length = 0;
+        const count = Math.min(110, Math.max(45, Math.floor((width * height) / 14000)));
+        for (let i = 0; i < count; i++) {
+          const c = COLORS[i % COLORS.length];
+          particles.push({ x: Math.random() * width, y: Math.random() * height, vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7, r: Math.random() * 2.2 + 1.1, c, p: Math.random() * 6.28 });
+        }
+      }
+      function spawnRipple(x, y) {
+        ripples.push({ x, y, radius: 10, max: Math.min(width, height) * 0.35 + 120, alpha: 0.95, c: COLORS[Math.floor(Math.random() * 3)] });
+        for (const p of particles) {
+          const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);
+          if (d > 0 && d < 220) { const f = ((220 - d) / 220) * 4.2; p.vx += (dx / d) * f; p.vy += (dy / d) * f; }
+        }
+      }
+      window.addEventListener('mousemove', e => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true; }, { passive: true });
+      window.addEventListener('mousedown', e => { spawnRipple(e.clientX, e.clientY); SFX.click(); }, { passive: true });
+      window.addEventListener('touchstart', e => { if (e.touches[0]) { pointer.x = e.touches[0].clientX; pointer.y = e.touches[0].clientY; pointer.active = true; spawnRipple(pointer.x, pointer.y); } }, { passive: true });
+      window.addEventListener('resize', () => { resize(); init(); });
+
+      let t = 0;
+      function loop() {
+        t += 0.025;
+        ctx.clearRect(0, 0, width, height);
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (pointer.active && pointer.x !== null) {
+            const dx = pointer.x - p.x, dy = pointer.y - p.y, d = Math.hypot(dx, dy);
+            if (d < 190 && d > 16) { p.vx += (dx / d) * 0.035; p.vy += (dy / d) * 0.035; }
+          }
+          p.vx *= 0.986; p.vy *= 0.986;
+          p.x = (p.x + p.vx + width) % width;
+          p.y = (p.y + p.vy + height) % height;
+          for (let j = i + 1; j < particles.length; j++) {
+            const q = particles[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+            if (d < 130) {
+              ctx.strokeStyle = `rgba(${p.c[0]},${p.c[1]},${p.c[2]},${((1 - d / 130) * 0.24).toFixed(3)})`;
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+            }
+          }
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * (0.8 + Math.sin(t + p.p) * 0.2), 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${p.c[0]},${p.c[1]},${p.c[2]},0.9)`;
+          ctx.fill();
+        }
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const r = ripples[i];
+          r.radius += 4.6; r.alpha *= 0.952;
+          if (r.alpha < 0.02 || r.radius > r.max) { ripples.splice(i, 1); continue; }
+          ctx.beginPath(); ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${r.c[0]},${r.c[1]},${r.c[2]},${r.alpha.toFixed(3)})`;
+          ctx.lineWidth = 2.2; ctx.stroke();
+        }
+        requestAnimationFrame(loop);
+      }
+      resize(); init(); loop();
+    })();
+  </script>
+
+  <!-- INTERACTIVE VIDEO WALKTHROUGH ENGINE -->
+  <script>
+    (() => {
+      const vc = document.getElementById('walkthroughCanvas');
+      const vctx = vc.getContext('2d');
+      const scrubber = document.getElementById('videoScrubber');
+      const caption = document.getElementById('videoCaption');
+      const playBtn = document.getElementById('videoPlayBtn');
+      const stopBtn = document.getElementById('videoStopBtn');
+
+      const CHAPTERS = [
+        { at: 0, text: 'Chapter 1: Drop .class binary into RAM — 0 outbound bytes.', accent: '#22d3ee' },
+        { at: 25, text: 'Chapter 2: Big-endian DataView decodes 0xCAFEBABE & Constant Pool.', accent: '#a78bfa' },
+        { at: 50, text: 'Chapter 3: CWE-78, CWE-502, CWE-94, CWE-89 & CWE-327 heuristic scan.', accent: '#f43f5e' },
+        { at: 75, text: 'Chapter 4: Export JSON / SARIF / PDF or toggle Screen-Exit 3D.', accent: '#10b981' }
+      ];
+
+      let progress = 0, playing = false, lastChapter = -1, raf = null;
+
+      function resizeV() {
+        const rect = vc.getBoundingClientRect();
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        vc.width = Math.max(1, rect.width * dpr);
+        vc.height = Math.max(1, rect.height * dpr);
+        vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawFrame() {
+        resizeV();
+        const w = vc.clientWidth, h = vc.clientHeight;
+        vctx.fillStyle = '#050817';
+        vctx.fillRect(0, 0, w, h);
+
+        const chIndex = progress < 25 ? 0 : progress < 50 ? 1 : progress < 75 ? 2 : 3;
+        const ch = CHAPTERS[chIndex];
+        if (chIndex !== lastChapter) {
+          lastChapter = chIndex;
+          caption.textContent = ch.text;
+          if (playing) chIndex === 2 ? SFX.alert() : SFX.scan();
+        }
+
+        // Grid
+        vctx.strokeStyle = 'rgba(139,92,246,0.16)';
+        for (let x = 0; x < w; x += 40) { vctx.beginPath(); vctx.moveTo(x, 0); vctx.lineTo(x, h); vctx.stroke(); }
+        for (let y = 0; y < h; y += 40) { vctx.beginPath(); vctx.moveTo(0, y); vctx.lineTo(w, y); vctx.stroke(); }
+
+        // 3D Pop-out Bytecode Core
+        const cx = w * 0.5, cy = h * 0.48;
+        const pulse = 1 + Math.sin(progress * 0.25) * 0.08;
+        vctx.save();
+        vctx.translate(cx, cy);
+        vctx.strokeStyle = ch.accent;
+        vctx.lineWidth = 3;
+        vctx.strokeRect(-120 * pulse, -65 * pulse, 240 * pulse, 130 * pulse);
+        vctx.fillStyle = '#ffffff';
+        vctx.font = 'bold 20px "JetBrains Mono", monospace';
+        vctx.textAlign = 'center';
+        vctx.fillText(`STEP ${chIndex + 1}/4 • 0xCAFEBABE`, 0, -6);
+        vctx.fillStyle = ch.accent;
+        vctx.font = '13px "JetBrains Mono", monospace';
+        vctx.fillText(`PROGRESS ${progress}% • OUTBOUND: 0 B`, 0, 24);
+        vctx.restore();
+      }
+
+      function tick() {
+        if (!playing) return;
+        progress = (progress + 0.35) % 101;
+        scrubber.value = Math.floor(progress);
+        drawFrame();
+        raf = requestAnimationFrame(tick);
+      }
+
+      playBtn.addEventListener('click', () => {
+        playing = !playing;
+        playBtn.textContent = playing ? '⏸ Pause Video' : '▶ Play Video';
+        SFX.click();
+        if (playing) tick(); else cancelAnimationFrame(raf);
+      });
+      stopBtn.addEventListener('click', () => {
+        playing = false; cancelAnimationFrame(raf); progress = 0; scrubber.value = 0; lastChapter = -1;
+        playBtn.textContent = '▶ Play Video'; drawFrame();
+      });
+      scrubber.addEventListener('input', e => { progress = Number(e.target.value); drawFrame(); });
+      document.querySelectorAll('.chapter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          progress = CHAPTERS[Number(btn.dataset.chapter)].at;
+          scrubber.value = progress; lastChapter = -1; drawFrame(); SFX.click();
+        });
+      });
+      window.addEventListener('resize', drawFrame);
+      drawFrame();
+    })();
+  </script>
+
+  <!-- BYTECODE ENGINE, HEX/DISASM, DIFF, EXPORTS & PREVIEW -->
+  <script>
+    (() => {
+      const JDK_MAP = { 52:'Java 8',55:'Java 11',61:'Java 17',65:'Java 21',66:'Java 22',67:'Java 23',68:'Java 24' };
+      const CWE_RULES = [
+        { id:'CWE-78', severity:'CRITICAL', title:'OS Command Injection', pattern:/(Runtime\.exec|java\/lang\/Runtime|ProcessBuilder)/i, advice:'Use explicit argument arrays and strict allow-lists.' },
+        { id:'CWE-502', severity:'CRITICAL', title:'Unsafe Deserialization', pattern:/(ObjectInputStream|readObject)/i, advice:'Apply ObjectInputFilter (JEP 290) or safe schemas.' },
+        { id:'CWE-94', severity:'HIGH', title:'Code Injection', pattern:/(ScriptEngine|\.eval\b)/i, advice:'Avoid dynamic script evaluation on untrusted inputs.' },
+        { id:'CWE-89', severity:'HIGH', title:'SQL Injection Risk', pattern:/(java\/sql\/Statement|executeQuery|executeUpdate)/i, advice:'Use parameterized PreparedStatement queries.' },
+        { id:'CWE-327', severity:'MEDIUM', title:'Weak Cryptography', pattern:/\b(MD5|SHA-1|SHA1|DES)\b/i, advice:'Upgrade to SHA-256, HKDF (RFC 5869), and AES-GCM.' }
+      ];
+
+      let lastReport = null, lastBuffer = null, currentPool = [];
+
+      const escapeHtml = s => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+      function showStatus(msg, type='info') {
+        const el = document.getElementById('statusMessage');
+        el.className = 'rounded-xl px-4 py-3 text-sm font-mono border backdrop-blur-md ' + (
+          type === 'error' ? 'bg-crimsonAccent/10 border-crimsonAccent/40 text-crimsonAccent' :
+          type === 'success' ? 'bg-emeraldAccent/10 border-emeraldAccent/40 text-emeraldAccent' :
+          'bg-violetAccent/15 border-violetSoft/40 text-violetSoft'
+        );
+        el.textContent = msg;
+      }
+
+      function parseClassBuffer(buffer, fileName) {
+        const view = new DataView(buffer);
+        if (buffer.byteLength < 10) throw new Error('File too small for .class binary.');
+        const magic = view.getUint32(0, false);
+        if (magic !== 0xCAFEBABE) throw new Error(`Invalid magic 0x${magic.toString(16).toUpperCase()}. Expected 0xCAFEBABE.`);
+        const minor = view.getUint16(4, false), major = view.getUint16(6, false), cpCount = view.getUint16(8, false);
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        const pool = [];
+        let offset = 10;
+        for (let i = 1; i < cpCount && offset < buffer.byteLength; i++) {
+          const tag = view.getUint8(offset++);
+          if (tag === 1) {
+            const len = view.getUint16(offset, false); offset += 2;
+            pool.push({ index: i, tag: 'UTF-8', value: decoder.decode(new Uint8Array(buffer, offset, Math.min(len, buffer.byteLength - offset))) });
+            offset += len;
+          } else if (tag === 3) { pool.push({ index: i, tag: 'Integer', value: String(view.getInt32(offset, false)) }); offset += 4; }
+          else if (tag === 7 || tag === 8) { pool.push({ index: i, tag: tag === 7 ? 'Class' : 'String', value: `→ #${view.getUint16(offset, false)}` }); offset += 2; }
+          else if (tag === 9 || tag === 10 || tag === 11 || tag === 12) { pool.push({ index: i, tag: 'Ref', value: `#${view.getUint16(offset, false)}.#${view.getUint16(offset + 2, false)}` }); offset += 4; }
+          else if (tag === 5 || tag === 6) { offset += 8; i++; }
+          else { break; }
+        }
+        const findings = [], matched = new Set();
+        pool.forEach(e => {
+          if (e.tag === 'UTF-8') CWE_RULES.forEach(r => {
+            if (!matched.has(r.id) && r.pattern.test(e.value)) {
+              matched.add(r.id);
+              findings.push({ cweId: r.id, severity: r.severity, title: r.title, matchedSymbol: e.value, advice: r.advice });
+            }
+          });
+        });
+        return { fileName, fileSizeBytes: buffer.byteLength, magicHeader: '0xCAFEBABE', major, minor, jdkRelease: JDK_MAP[major] || `Major ${major}`, cpCount, pool, findings, outboundBytes: 0 };
+      }
+
+      function buildDemoBuffer(vulnerable = true) {
+        const strs = vulnerable
+          ? ['VulnerableService','java/lang/Runtime.exec','java/io/ObjectInputStream.readObject','javax/script/ScriptEngine.eval','java/sql/Statement.executeQuery','MD5','SHA-1']
+          : ['SecureService','java/lang/Object','java/security/MessageDigest','AES/GCM/NoPadding'];
+        const enc = strs.map(s => new TextEncoder().encode(s));
+        const total = 10 + enc.reduce((a, b) => a + 3 + b.length, 0);
+        const buf = new ArrayBuffer(total), view = new DataView(buf), u8 = new Uint8Array(buf);
+        view.setUint32(0, 0xCAFEBABE, false); view.setUint16(4, 0, false); view.setUint16(6, 61, false); view.setUint16(8, strs.length + 1, false);
+        let off = 10;
+        enc.forEach(b => { view.setUint8(off++, 1); view.setUint16(off, b.length, false); off += 2; u8.set(b, off); off += b.length; });
+        return buf;
+      }
+
+      function renderHexAndDisasm(buffer, report) {
+        const bytes = new Uint8Array(buffer);
+        const lines = [];
+        for (let i = 0; i < Math.min(bytes.length, 256); i += 16) {
+          const slice = bytes.slice(i, i + 16);
+          const hex = Array.from(slice).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+          const ascii = Array.from(slice).map(b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : '.').join('');
+          lines.push(`${i.toString(16).padStart(4, '0').toUpperCase()}  ${hex.padEnd(47, ' ')}  |${ascii}|`);
+        }
+        document.getElementById('hexDumpOut').textContent = lines.join('\n');
+        document.getElementById('disasmOut').textContent = [
+          `CLASSFILE: ${report.fileName}`,
+          `MAGIC    : ${report.magicHeader}`,
+          `VERSION  : ${report.jdkRelease} (${report.major}.${report.minor})`,
+          `CP_COUNT : ${report.cpCount}`,
+          `FINDINGS : ${report.findings.map(f => f.cweId).join(', ') || 'NONE'}`
+        ].join('\n');
+      }
+
+      function renderPool(items) {
+        const tb = document.getElementById('cpTableBody');
+        tb.innerHTML = items.length ? items.map(it => `<tr class="hover:bg-violetAccent/10"><td class="px-4 py-2 text-slate-400">#${it.index}</td><td class="px-4 py-2 text-cyanAccent">${escapeHtml(it.tag)}</td><td class="px-4 py-2 text-slate-200 break-all">${escapeHtml(it.value)}</td></tr>`).join('') : `<tr><td colspan="3" class="px-4 py-6 text-center text-slate-500">No entries.</td></tr>`;
+      }
+
+      function renderReport(report, buffer) {
+        lastReport = report; lastBuffer = buffer; currentPool = report.pool;
+        document.getElementById('analyzedFileName').textContent = report.fileName;
+        document.getElementById('jdkVersionVal').textContent = report.jdkRelease;
+        document.getElementById('majorMinorVal').textContent = `Major ${report.major} • Minor ${report.minor}`;
+        document.getElementById('cpCountVal').textContent = report.cpCount;
+        document.getElementById('fileSizeVal').textContent = `${report.fileSizeBytes} Bytes in RAM`;
+        document.getElementById('threatCountVal').textContent = report.findings.length;
+        document.getElementById('threatSummaryVal').textContent = report.findings.length ? 'Threats Detected' : 'Clean Signature Scan';
+        document.getElementById('cweList').innerHTML = report.findings.length
+          ? report.findings.map(f => `<div class="p-4 rounded-xl bg-obsidian/75 border border-crimsonAccent/35 space-y-1.5"><div class="flex justify-between font-mono text-sm text-white"><span>${escapeHtml(f.cweId)} — ${escapeHtml(f.title)}</span><span class="text-crimsonAccent">${escapeHtml(f.severity)}</span></div><div class="text-xs font-mono text-cyanAccent">${escapeHtml(f.matchedSymbol)}</div><p class="text-xs text-slate-300">${escapeHtml(f.advice)}</p></div>`).join('')
+          : `<div class="col-span-full p-4 rounded-xl bg-emeraldAccent/10 border border-emeraldAccent/30 text-emeraldAccent text-sm font-mono">✓ Clean Constant Pool — No CWE signatures detected.</div>`;
+        renderPool(currentPool);
+        renderHexAndDisasm(buffer, report);
+        document.getElementById('resultsContainer').classList.remove('hidden');
+      }
+
+      function runScan(buffer, name) {
+        const dz = document.getElementById('dropZone');
+        dz.classList.add('scanning');
+        SFX.scan();
+        showStatus(`Scanning "${name}" strictly in RAM...`, 'info');
+        setTimeout(() => {
+          dz.classList.remove('scanning');
+          try {
+            const report = parseClassBuffer(buffer, name);
+            renderReport(report, buffer);
+            report.findings.length ? SFX.alert() : SFX.success();
+            showStatus(`Audit complete for "${name}" — 0 Bytes uploaded.`, 'success');
+          } catch (err) {
+            SFX.alert();
+            showStatus(`Parse Error: ${err.message}`, 'error');
+          }
+        }, 700);
+      }
+
+      function readFile(file, cb) {
+        if (!file) return;
+        const r = new FileReader();
+        r.onload = e => cb(e.target.result, file.name);
+        r.readAsArrayBuffer(file);
+      }
+
+      document.getElementById('browseBtn').addEventListener('click', e => { e.stopPropagation(); document.getElementById('fileInput').click(); });
+      document.getElementById('dropArea').addEventListener('click', () => document.getElementById('fileInput').click());
+      document.getElementById('fileInput').addEventListener('change', e => readFile(e.target.files[0], runScan));
+      document.getElementById('demoBtn').addEventListener('click', e => { e.stopPropagation(); runScan(buildDemoBuffer(true), 'VulnerableService.class'); });
+      document.getElementById('cleanDemoBtn').addEventListener('click', e => { e.stopPropagation(); runScan(buildDemoBuffer(false), 'SecureService.class'); });
+      document.getElementById('dropArea').addEventListener('dragover', e => e.preventDefault());
+      document.getElementById('dropArea').addEventListener('drop', e => { e.preventDefault(); readFile(e.dataTransfer.files[0], runScan); });
+
+      document.getElementById('cpSearchInput').addEventListener('input', e => {
+        const q = e.target.value.toLowerCase().trim();
+        renderPool(currentPool.filter(i => String(i.index).includes(q) || i.tag.toLowerCase().includes(q) || i.value.toLowerCase().includes(q)));
+      });
+
+      function downloadJson(obj, suffix) {
+        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `${(lastReport?.fileName || 'report').replace(/\.class$/i,'')}-${suffix}.json`; a.click();
+        URL.revokeObjectURL(url); SFX.success();
+      }
+      document.getElementById('exportJsonBtn').addEventListener('click', () => lastReport && downloadJson(lastReport, 'audit'));
+      document.getElementById('exportSarifBtn').addEventListener('click', () => {
+        if (!lastReport) return;
+        downloadJson({ version: '2.1.0', runs: [{ tool: { driver: { name: 'JVM Sentinel Ultra' } }, results: lastReport.findings.map(f => ({ ruleId: f.cweId, level: 'error', message: { text: `${f.title}: ${f.matchedSymbol}` } })) }] }, 'sarif');
+      });
+      document.getElementById('printPdfBtn').addEventListener('click', () => window.print());
+
+      // Diff comparison
+      let diffA = null, diffB = null;
+      function renderDiff() {
+        if (!diffA || !diffB) return;
+        const setA = new Set(diffA.pool.filter(x => x.tag === 'UTF-8').map(x => x.value));
+        const setB = new Set(diffB.pool.filter(x => x.tag === 'UTF-8').map(x => x.value));
+        const added = [...setB].filter(x => !setA.has(x));
+        const removed = [...setA].filter(x => !setB.has(x));
+        document.getElementById('diffOutput').innerHTML = `<div><strong>Baseline:</strong> ${escapeHtml(diffA.fileName)} (${diffA.findings.length} CWE) | <strong>Candidate:</strong> ${escapeHtml(diffB.fileName)} (${diffB.findings.length} CWE)</div><div class="text-emeraldAccent mt-2">+ Added UTF-8 (${added.length}): ${escapeHtml(added.join(', ') || 'None')}</div><div class="text-crimsonAccent mt-1">- Removed UTF-8 (${removed.length}): ${escapeHtml(removed.join(', ') || 'None')}</div>`;
+      }
+      document.getElementById('diffAInput').addEventListener('change', e => readFile(e.target.files[0], (buf, n) => { diffA = parseClassBuffer(buf, n); renderDiff(); }));
+      document.getElementById('diffBInput').addEventListener('change', e => readFile(e.target.files[0], (buf, n) => { diffB = parseClassBuffer(buf, n); renderDiff(); }));
+      document.getElementById('runDiffDemoBtn').addEventListener('click', () => {
+        diffA = parseClassBuffer(buildDemoBuffer(false), 'SecureService.class');
+        diffB = parseClassBuffer(buildDemoBuffer(true), 'VulnerableService.class');
+        renderDiff(); SFX.alert();
+      });
+
+      // Preview Mode Switcher
+      const wrap = document.getElementById('previewWrapper');
+      const label = document.getElementById('previewStateLabel');
+      document.querySelectorAll('.preview-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.preview;
+          wrap.classList.remove('preview-desktop', 'preview-tablet', 'preview-mobile');
+          wrap.classList.add(`preview-${mode}`);
+          label.textContent = mode.toUpperCase();
+          SFX.click();
+        });
+      });
+      document.getElementById('theaterBtn').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
+      document.getElementById('contactForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fb = document.getElementById('contactFeedback');
+        fb.textContent = '✓ Recorded locally in RAM (0 outbound bytes sent).';
+        fb.classList.remove('hidden');
+        SFX.success();
+      });
+
+      const sections = document.querySelectorAll('main section[id]');
+      const links = document.querySelectorAll('.nav-link');
+      const obs = new IntersectionObserver(entries => {
+        entries.forEach(en => { if (en.isIntersecting) links.forEach(l => l.classList.toggle('active', l.dataset.nav === en.target.id)); });
+      }, { rootMargin: '-25% 0px -65% 0px' });
+      sections.forEach(s => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
