@@ -6,6 +6,8 @@
 ![JMH Benchmarked](https://img.shields.io/badge/JMH%20Benchmark-Nanosecond%20Latency-8b5cf6?style=for-the-badge)
 ![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![ORCID](https://img.shields.io/badge/ORCID-0009--0000--3356--0835-a6ce39?style=for-the-badge&logo=orcid&logoColor=white)
+[![JitPack Maven](https://jitpack.io/com/github/gunawardhanadeneth2006-commits/jvm-sentinel-wasm/v1.0.1/build.log)
+
 
 **Zero-Dependency Pure Java (`java.base`) JVM Bytecode (`.class`) Security Auditor, IETF RFC 5869/6238 Cryptographic Reference Suite & Nanosecond JMH Microbenchmark Engine.**
 
@@ -34,6 +36,32 @@ Benchmarked using **OpenJDK JMH 1.37** (`Mode.AverageTime`, `TimeUnit.NANOSECOND
 | **Reflection / URLClassLoader Scan** | Standard `java.lang.ClassLoader` | ~48,900 ns | High (Class Metadata + GC) | 0 |
 | **RFC 5869 HKDF-SHA512 (64B OKM)** | `RfcReferenceSuite.hkdfExpand` | **~2,150 ns** | Zeroized (`Arrays.fill`) | **0** |
 | **RFC 6238 Constant-Time TOTP** | `RfcReferenceSuite.verifyTotp` | **~1,180 ns** | Constant-Time `isEqual` | **0** |
+
+---
+
+## 📦 Maven & Gradle Integration (JitPack Official Artifact)
+
+Import **`jvm-sentinel-wasm` (`v1.0.1`)** directly into any Java 17/21+ or Spring Boot project with zero external dependencies:
+
+**1. Add the JitPack repository (`pom.xml`):**
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+```
+
+**2. Add the dependency (`pom.xml`):**
+```xml
+<dependency>
+    <groupId>com.github.gunawardhanadeneth2006-commits</groupId>
+    <artifactId>jvm-sentinel-wasm</artifactId>
+    <version>v1.0.1</version>
+</dependency>
+```
+
 
 > **Result:** Direct `ByteBuffer` Constant Pool traversal achieves **~34× lower latency** than reflective class loading while executing safely without initializing untrusted static initializers (`<clinit>`).
 
