@@ -1,24 +1,10 @@
 cff-version: 1.2.0
-message: "If you use this zero-dependency Java bytecode security auditor or IETF RFC reference suite, please cite it as below."
-title: "jvm-sentinel-wasm: Zero-Dependency Pure Java (java.base) JVM Bytecode Security Auditor, IETF RFC 5869/6238 Reference Suite & Nanosecond JMH Benchmarks"
-version: 1.0.0
-date-released: 2027-01-01
-url: "https://github.com"
-repository-code: "https://github.com"
+message: "If you use this software, please cite it as below."
+title: "JVM Sentinel Ultra"
+version: 1.0.2
+date-released: 2027-01-03
 license: MIT
 authors:
   - family-names: "Mihiranga"
     given-names: "A.G. Deneth"
     orcid: "https://orcid.org"
-    affiliation: "Independent Computational Systems Researcher, Galle, Sri Lanka"
-keywords:
-  - java
-  - jvm-bytecode
-  - static-analysis
-  - webassembly
-  - jmh-benchmarks
-  - ietf-rfc
-  - hkdf
-  - totp
-  - zero-dependency
-  - security-auditor
