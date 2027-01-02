@@ -6,7 +6,7 @@
 ![JMH Benchmarked](https://img.shields.io/badge/JMH%20Benchmark-Nanosecond%20Latency-8b5cf6?style=for-the-badge)
 ![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![ORCID](https://img.shields.io/badge/ORCID-0009--0000--3356--0835-a6ce39?style=for-the-badge&logo=orcid&logoColor=white)
-![JitPack Maven](https://shields.io)(https://jitpack.io/com/github/gunawardhanadeneth2006-commits/jvm-sentinel-wasm/v1.0.1/build.log)
+![JitPack Maven][(https://shields.io)](https://jitpack.io/com/github/gunawardhanadeneth2006-commits/jvm-sentinel-wasm/v1.0.1/build.log)
 
 
 **Zero-Dependency Pure Java (`java.base`) JVM Bytecode (`.class`) Security Auditor, IETF RFC 5869/6238 Cryptographic Reference Suite & Nanosecond JMH Microbenchmark Engine.**
